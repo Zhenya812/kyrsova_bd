@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EmployeeRole {
+  admin
+  sales_assistant
+  warehouse_worker
+}
+
+enum LocationType {
+  store
+  warehouse
+}
+
+enum SalesChannel {
+  online
+  store
+}
+
+enum FulfillmentMethod {
+  delivery
+  pickup
+  in_store
+}
+
+enum OrderStatus {
+  pending
+  paid
+  processing
+  ready
+  shipped
+  completed
+  cancelled
+}
+
+enum PaymentMethod {
+  online_card
+  cash
+  card_terminal
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+}
+
+enum MovementType {
+  receipt
+  transfer
+  sale
+  return
+  adjustment
+}
+
+model Customer {
+  id           BigInt            @id @default(autoincrement())
+  firstName    String            @map("first_name") @db.VarChar(80)
+  lastName     String            @map("last_name") @db.VarChar(80)
+  email        String            @unique @db.VarChar(255)
+  phone        String?           @db.VarChar(30)
+  passwordHash String            @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt    DateTime?         @map("deleted_at") @db.Timestamptz
+  addresses    CustomerAddress[]
+  orders       Order[]
+  reviews      Review[]
+
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id         BigInt   @id @default(autoincrement())
+  customerId BigInt   @map("customer_id")
+  city       String   @db.VarChar(100)
+  street     String   @db.VarChar(150)
+  building   String   @db.VarChar(30)
+  apartment  String?  @db.VarChar(30)
+  postalCode String   @map("postal_code") @db.VarChar(20)
+  isDefault  Boolean  @default(false) @map("is_default")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders     Order[]
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model Employee {
+  id              BigInt          @id @default(autoincrement())
+  locationId      BigInt          @map("location_id")
+  firstName       String          @map("first_name") @db.VarChar(80)
+  lastName        String          @map("last_name") @db.VarChar(80)
+  email           String          @unique @db.VarChar(255)
+  passwordHash    String          @map("password_hash") @db.VarChar(255)
+  role            EmployeeRole
+  isActive        Boolean         @default(true) @map("is_active")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  location        StoreLocation   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdOrders   Order[]         @relation("OrderCreator")
+  completedOrders Order[]         @relation("OrderCompleter")
+  movements       StockMovement[]
+
+  @@index([locationId, role])
+  @@map("employees")
+}
+
+model AnimalType {
+  id       Int                 @id @default(autoincrement())
+  name     String              @unique @db.VarChar(80)
+  products ProductAnimalType[]
+
+  @@map("animal_types")
+}
+
+model Category {
+  id          BigInt     @id @default(autoincrement())
+  parentId    BigInt?    @map("parent_id")
+  name        String     @db.VarChar(120)
+  description String?    @db.Text
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryTree")
+  products    Product[]
+
+  @@unique([parentId, name])
+  @@map("categories")
+}
+
+model Brand {
+  id          BigInt    @id @default(autoincrement())
+  name        String    @unique @db.VarChar(120)
+  description String?   @db.Text
+  products    Product[]
+
+  @@map("brands")
+}
+
+model Product {
+  id          BigInt              @id @default(autoincrement())
+  categoryId  BigInt              @map("category_id")
+  brandId     BigInt              @map("brand_id")
+  sku         String              @unique @db.VarChar(40)
+  name        String              @db.VarChar(180)
+  description String?             @db.Text
+  price       Decimal             @db.Decimal(12, 2)
+  isActive    Boolean             @default(true) @map("is_active")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  category    Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand       Brand               @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  animals     ProductAnimalType[]
+  suppliers   ProductSupplier[]
+  inventory   Inventory[]
+  orderItems  OrderItem[]
+  reviews     Review[]
+  movements   StockMovement[]
+
+  @@index([categoryId, isActive])
+  @@index([name])
+  @@map("products")
+}
+
+model ProductAnimalType {
+  productId    BigInt     @map("product_id")
+  animalTypeId Int        @map("animal_type_id")
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  animalType   AnimalType @relation(fields: [animalTypeId], references: [id], onDelete: Cascade)
+
+  @@id([productId, animalTypeId])
+  @@map("product_animal_types")
+}
+
+model Supplier {
+  id        BigInt            @id @default(autoincrement())
+  name      String            @unique @db.VarChar(160)
+  email     String?           @db.VarChar(255)
+  phone     String?           @db.VarChar(30)
+  products  ProductSupplier[]
+  movements StockMovement[]
+
+  @@map("suppliers")
+}
+
+model ProductSupplier {
+  productId   BigInt   @map("product_id")
+  supplierId  BigInt   @map("supplier_id")
+  supplierSku String?  @map("supplier_sku") @db.VarChar(60)
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@id([productId, supplierId])
+  @@map("product_suppliers")
+}
+
+model StoreLocation {
+  id               BigInt          @id @default(autoincrement())
+  name             String          @db.VarChar(120)
+  type             LocationType
+  city             String          @db.VarChar(100)
+  address          String          @db.VarChar(200)
+  isActive         Boolean         @default(true) @map("is_active")
+  employees        Employee[]
+  inventory        Inventory[]
+  movements        StockMovement[]
+  relatedMovements StockMovement[] @relation("RelatedMovementLocation")
+  orders           Order[]
+
+  @@unique([name, type])
+  @@map("store_locations")
+}
+
+model Inventory {
+  locationId       BigInt        @map("location_id")
+  productId        BigInt        @map("product_id")
+  quantityOnHand   Int           @default(0) @map("quantity_on_hand")
+  quantityReserved Int           @default(0) @map("quantity_reserved")
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  location         StoreLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, productId])
+  @@index([productId])
+  @@map("inventory")
+}
+
+model StockMovement {
+  id                BigInt         @id @default(autoincrement())
+  locationId        BigInt         @map("location_id")
+  productId         BigInt         @map("product_id")
+  employeeId        BigInt?        @map("employee_id")
+  supplierId        BigInt?        @map("supplier_id")
+  type              MovementType
+  quantity          Int
+  relatedLocationId BigInt?        @map("related_location_id")
+  reference         String?        @db.VarChar(100)
+  note              String?        @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  location          StoreLocation  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  relatedLocation   StoreLocation? @relation("RelatedMovementLocation", fields: [relatedLocationId], references: [id], onDelete: SetNull)
+  product           Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  employee          Employee?      @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  supplier          Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}
+
+model PromoCode {
+  id             BigInt    @id @default(autoincrement())
+  code           String    @unique @db.VarChar(40)
+  discountAmount Decimal   @map("discount_amount") @db.Decimal(12, 2)
+  minimumAmount  Decimal   @default(0) @map("minimum_amount") @db.Decimal(12, 2)
+  usageLimit     Int?      @map("usage_limit")
+  usedCount      Int       @default(0) @map("used_count")
+  startsAt       DateTime  @map("starts_at") @db.Timestamptz
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz
+  isActive       Boolean   @default(true) @map("is_active")
+  orders         Order[]
+
+  @@map("promo_codes")
+}
+
+model Order {
+  id                    BigInt            @id @default(autoincrement())
+  customerId            BigInt?           @map("customer_id")
+  locationId            BigInt            @map("location_id")
+  addressId             BigInt?           @map("address_id")
+  shippingCity          String?           @map("shipping_city") @db.VarChar(100)
+  shippingStreet        String?           @map("shipping_street") @db.VarChar(150)
+  shippingBuilding      String?           @map("shipping_building") @db.VarChar(30)
+  shippingApartment     String?           @map("shipping_apartment") @db.VarChar(30)
+  shippingPostalCode    String?           @map("shipping_postal_code") @db.VarChar(20)
+  promoCodeId           BigInt?           @map("promo_code_id")
+  createdByEmployeeId   BigInt?           @map("created_by_employee_id")
+  completedByEmployeeId BigInt?           @map("completed_by_employee_id")
+  channel               SalesChannel
+  fulfillment           FulfillmentMethod
+  status                OrderStatus       @default(pending)
+  subtotal              Decimal           @db.Decimal(12, 2)
+  discountAmount        Decimal           @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  totalAmount           Decimal           @map("total_amount") @db.Decimal(12, 2)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  customer              Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  location              StoreLocation     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  address               CustomerAddress?  @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  promoCode             PromoCode?        @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  createdBy             Employee?         @relation("OrderCreator", fields: [createdByEmployeeId], references: [id], onDelete: SetNull)
+  completedBy           Employee?         @relation("OrderCompleter", fields: [completedByEmployeeId], references: [id], onDelete: SetNull)
+  items                 OrderItem[]
+  payments              Payment[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        BigInt  @id @default(autoincrement())
+  orderId   BigInt  @map("order_id")
+  productId BigInt  @map("product_id")
+  productName String @map("product_name") @db.VarChar(180)
+  quantity  Int
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  lineTotal Decimal @map("line_total") @db.Decimal(12, 2)
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  review    Review?
+
+  @@unique([orderId, productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                BigInt        @id @default(autoincrement())
+  orderId           BigInt        @map("order_id")
+  method            PaymentMethod
+  status            PaymentStatus @default(pending)
+  amount            Decimal       @db.Decimal(12, 2)
+  providerReference String?       @map("provider_reference") @db.VarChar(120)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, status])
+  @@map("payments")
+}
+
+model Review {
+  id          BigInt    @id @default(autoincrement())
+  customerId  BigInt    @map("customer_id")
+  orderItemId BigInt    @unique @map("order_item_id")
+  productId   BigInt    @map("product_id")
+  rating      Int
+  comment     String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
+  @@map("reviews")
+}

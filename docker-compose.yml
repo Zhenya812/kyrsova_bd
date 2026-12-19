@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_DB: tails_we_love
+      POSTGRES_USER: tails
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tails -d tails_we_love"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [tails-net]
+  app:
+    build: .
+    environment:
+      PORT: 3000
+      DATABASE_URL: "postgresql://tails:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/tails_we_love?schema=public"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env}"
+      DEMO_PASSWORD: "${DEMO_PASSWORD:?Set DEMO_PASSWORD in .env}"
+      JWT_EXPIRES_IN: 8h
+    ports: ["3000:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [tails-net]
+volumes:
+  postgres_data:
+networks:
+  tails-net:
+    driver: bridge
